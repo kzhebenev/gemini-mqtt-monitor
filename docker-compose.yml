@@ -1,0 +1,16 @@
+services:
+  mqtt-monitor:
+    build: .
+    container_name: mqtt-monitor
+    restart: unless-stopped
+    ports:
+      - "8001:8000"
+    networks:
+      - default
+      - mosquitto_network
+
+networks:
+  default:
+  mosquitto_network:
+    external: true
+    name: mosquitto_default

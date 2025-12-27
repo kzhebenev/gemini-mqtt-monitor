@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gemini MQTT Pro 2.7.3</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        body { background-color: #0f172a; color: #e2e8f0; height: 100vh; overflow: hidden; display: flex; flex-direction: column; }
+        .main-grid { display: grid; grid-template-columns: 400px 1fr 350px; flex: 1; overflow: hidden; }
+        .scrollable { overflow-y: auto; height: 100%; }
+        .col { border-right: 1px solid #1e293b; display: flex; flex-direction: column; overflow: hidden; }
+        .col-mid { background-color: #020617; }
+        
+        .tree-node { margin-left: 14px; border-left: 1px dotted #334155; }
+        .tree-item { padding: 4px 8px; cursor: pointer; display: flex; align-items: center; gap: 6px; font-family: 'Fira Code', monospace; font-size: 12px; border-radius: 4px; white-space: nowrap; }
+        .tree-item:hover { background-color: #1e293b; }
+        .tree-item.active { background-color: #334155 !important; color: #38bdf8 !important; }
+        .node-value { color: #10b981; opacity: 0.8; font-size: 11px; margin-left: auto; overflow: hidden; text-overflow: ellipsis; max-width: 120px; }
+
+        .publish-panel { background-color: #0f172a; border-top: 2px solid #1e293b; padding: 20px; height: 500px; flex-shrink: 0; }
+        input, textarea { background-color: #1e293b !important; border: 1px solid #334155 !important; color: #e2e8f0 !important; font-family: 'Fira Code', monospace; }
+        
+        /* New Stylish Footer */
+        .app-footer { height: 28px; background-color: #020617; border-top: 1px solid #1e293b; display: flex; align-items: center; px: 15px; font-size: 10px; font-family: monospace; color: #64748b; }
+        .footer-item { display: flex; align-items: center; gap: 6px; border-right: 1px solid #1e293b; padding: 0 15px; height: 100%; }
+        .footer-item b { color: #38bdf8; font-weight: normal; }
+        
+        .tab-btn { flex: 1; padding: 10px 0; font-size: 10px; font-weight: 900; text-transform: uppercase; border-bottom: 2px solid transparent; color: #64748b; }
+        .tab-btn.active { border-color: #38bdf8; color: #38bdf8; background-color: rgba(56, 189, 248, 0.05); }
+        .btn-pred { background: #334155; border: 1px solid #475569; padding: 2px 10px; border-radius: 4px; font-size: 11px; color: #38bdf8; }
+    </style>
+</head>
+<body>
+    <header class="h-12 bg-slate-900 border-b border-slate-800 flex items-center justify-between px-6 shrink-0">
+        <div class="flex items-center gap-2">
+            <i class="fas fa-bolt text-sky-500"></i>
+            <span class="font-bold text-sm">MQTT Pro <span class="text-slate-500 text-[10px] ml-1">v2.7.3</span></span>
+        </div>
+        <div class="flex items-center gap-6">
+            <button onclick="toggleSim()" id="btn-sim" class="text-[10px] font-bold px-3 py-1 rounded bg-slate-800 transition">SIMULATOR: OFF</button>
+            <div class="text-[10px] font-black uppercase text-slate-500 border-l border-slate-800 pl-6">
+                Clients: <span id="stat-clients" class="text-sky-400">0</span> | Topics: <span id="stat-topics" class="text-purple-400">0</span>
+            </div>
+        </div>
+    </header>
+
+    <div class="main-grid flex-1 overflow-hidden">
+        <section class="col"><div id="tree-dev" class="scrollable p-2"></div></section>
+        
+        <section class="col col-mid">
+            <div class="flex-1 flex flex-col overflow-hidden">
+                <div id="details-header" class="p-3 border-b border-slate-800 hidden flex justify-between items-center bg-slate-900/50">
+                    <div class="flex flex-col"><span id="current-topic" class="text-emerald-400 font-mono text-[11px] truncate max-w-md"></span><span id="current-time" class="text-[9px] text-slate-500 font-mono"></span></div>
+                    <button onclick="copyPayload()" class="text-slate-500 hover:text-white px-2"><i class="far fa-copy"></i></button>
+                </div>
+                <div class="scrollable p-6 flex-1"><pre id="payload-display" class="text-xs font-mono"></pre></div>
+                
+                <div class="publish-panel">
+                    <div class="flex justify-between items-center mb-4">
+                        <div class="flex items-center gap-4">
+                            <span class="text-[10px] font-black text-sky-500 uppercase">Control Center</span>
+                            <div id="predictions" class="flex gap-2"></div>
+                        </div>
+                        <button onclick="clearForm()" class="text-[10px] text-slate-500 hover:text-red-400 uppercase font-bold">Clear</button>
+                    </div>
+                    <div class="space-y-4">
+                        <div class="flex gap-2"><input type="text" id="pub-topic" placeholder="Topic" class="flex-1 px-4 py-2 rounded-lg text-sm font-mono"><button onclick="doPublish()" class="bg-emerald-600 px-8 rounded-lg font-bold text-sm">SEND</button></div>
+                        <textarea id="pub-payload" rows="10" placeholder="Payload..." class="w-full px-4 py-2 rounded-lg text-sm"></textarea>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section class="col" style="border-right: none;">
+            <div id="broker-header" class="p-4 bg-slate-900 border-b border-slate-800 space-y-1">
+                <div class="flex justify-between text-[10px] uppercase font-black"><span>Version</span><span id="sys-version" class="text-sky-400 font-mono">...</span></div>
+                <div class="flex justify-between text-[10px] uppercase font-black"><span>Uptime</span><span id="sys-uptime" class="text-emerald-400 font-mono">...</span></div>
+            </div>
+            <div class="flex border-b border-slate-800 bg-slate-900 shrink-0">
+                <button onclick="switchTab('sys')" id="tab-sys" class="tab-btn active">System Tree</button>
+                <button onclick="switchTab('clients')" id="tab-clients" class="tab-btn">Clients List</button>
+            </div>
+            <div id="panel-sys" class="scrollable p-2"><div id="tree-sys"></div></div>
+            <div id="panel-clients" class="scrollable hidden p-4"></div>
+        </section>
+    </div>
+
+    <!-- App Footer Status Bar -->
+    <footer class="app-footer">
+        <div class="footer-item"><i class="fas fa-server text-sky-500"></i><span>Broker:</span><b id="info-host">...</b></div>
+        <div class="footer-item"><i class="fas fa-user text-purple-500"></i><span>User:</span><b id="info-user">...</b></div>
+        <div class="footer-item"><i class="fas fa-plug text-emerald-500"></i><span>Port:</span><b id="info-port">...</b></div>
+        <div class="footer-item" style="border-right: none; margin-left: auto;">
+            <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse mr-2"></span><b class="text-emerald-500">CONNECTED</b>
+        </div>
+    </footer>
+
+    <script>
+        let topics = {}; let sys = {}; let clients = []; let activeTopic = null; let ws;
+        let expandedNodes = new Set(['smartlight', '$SYS', '$SYS/broker']); 
+
+        function formatUptime(seconds) {
+            if (!seconds) return "...";
+            const s = parseInt(String(seconds).replace(/[^0-9]/g, ''));
+            const d = Math.floor(s / 86400); const h = Math.floor((s % 86400) / 3600); const m = Math.floor((s % 3600) / 60); const sec = s % 60;
+            return (d > 0 ? d + "d " : "") + [h,m,sec].map(v => v < 10 ? "0"+v : v).join(":");
+        }
+
+        function connect() {
+            const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+            ws = new WebSocket(`${protocol}//${window.location.host}/ws`);
+            ws.onmessage = (event) => {
+                const msg = JSON.parse(event.data);
+                if (msg.type === 'init') {
+                    topics = msg.topics; sys = msg.sys; clients = msg.clients; fillInfo(msg.config); renderAll();
+                } else if (msg.type === 'update') {
+                    if (msg.is_sys) sys[msg.topic] = msg.data; else topics[msg.topic] = msg.data;
+                    clients = msg.clients; updateUI(); renderTree(msg.is_sys ? sys : topics, msg.is_sys ? 'tree-sys' : 'tree-dev');
+                    if (activeTopic === msg.topic) showDetails(msg.topic);
+                } else if (msg.type === 'sim_status') { updateSimBtn(msg.active); }
+            };
+            ws.onclose = () => setTimeout(connect, 2000);
+        }
+
+        function renderTree(data, containerId) {
+            const container = document.getElementById(containerId); const tree = {};
+            Object.keys(data).forEach(path => {
+                const parts = path.split('/'); let curr = tree;
+                parts.forEach((p, i) => { if (!curr[p]) curr[p] = { _path: parts.slice(0,i+1).join('/'), _leaf: i === parts.length-1 }; curr = curr[p]; });
+            });
+            container.innerHTML = '';
+            const build = (obj, parent) => {
+                Object.keys(obj).sort().forEach(k => {
+                    if (k.startsWith('_')) return;
+                    const node = obj[k]; const hasChildren = Object.keys(node).filter(x => !x.startsWith('_')).length > 0;
+                    const isExpanded = expandedNodes.has(node._path);
+                    const el = document.createElement('div'); el.className = 'tree-node pl-3';
+                    const item = document.createElement('div'); item.className = `tree-item ${activeTopic === node._path ? 'active' : ''}`;
+                    const val = (node._leaf && typeof data[node._path].value !== 'object') ? (node._path.includes('uptime') ? formatUptime(data[node._path].value) : data[node._path].value) : '';
+                    item.innerHTML = `<span>${hasChildren ? (isExpanded ? '▼' : '▶') : ''}</span><i class="fas ${hasChildren ? 'fa-folder text-amber-500' : 'fa-file-code text-sky-400'} opacity-50 mr-1"></i><span>${k}</span><span class="node-value">${val}</span>`;
+                    item.onclick = (e) => { e.stopPropagation(); if (hasChildren) { if (isExpanded) expandedNodes.delete(node._path); else expandedNodes.add(node._path); renderAll(); } if (node._leaf) selectTopic(node._path); };
+                    el.appendChild(item); if (hasChildren && isExpanded) build(node, el); parent.appendChild(el);
+                });
+            };
+            build(tree, container);
+        }
+
+        function selectTopic(t) {
+            activeTopic = t; const entry = topics[t] || sys[t];
+            document.getElementById('pub-topic').value = t.replace('/status', '/command').replace('/state', '/command');
+            document.getElementById('pub-payload').value = typeof entry.value === 'object' ? JSON.stringify(entry.value, null, 2) : entry.value;
+            const pDiv = document.getElementById('predictions'); pDiv.innerHTML = '';
+            if (entry.predictions) entry.predictions.forEach(p => {
+                const b = document.createElement('button'); b.className = 'btn-pred'; b.innerText = p;
+                b.onclick = () => { document.getElementById('pub-payload').value = p; doPublish(); }; pDiv.appendChild(b);
+            });
+            showDetails(t); renderAll();
+        }
+
+        function showDetails(t) {
+            const entry = topics[t] || sys[t]; if (!entry) return;
+            document.getElementById('details-header').classList.remove('hidden');
+            document.getElementById('current-topic').innerText = t; document.getElementById('current-time').innerText = 'Принято: ' + entry.time;
+            document.getElementById('payload-display').innerText = typeof entry.value === 'object' ? JSON.stringify(entry.value, null, 4) : entry.value;
+        }
+
+        function updateUI() {
+            document.getElementById('stat-clients').innerText = sys['$SYS/broker/clients/active']?.value || '0';
+            document.getElementById('stat-topics').innerText = Object.keys(topics).length;
+            document.getElementById('sys-version').innerText = sys['$SYS/broker/version']?.value || '...';
+            document.getElementById('sys-uptime').innerText = formatUptime(sys['$SYS/broker/uptime']?.value);
+            renderClients();
+        }
+
+        function renderClients() {
+            const container = document.getElementById('panel-clients');
+            if (clients.length === 0) { container.innerHTML = '<div class="text-center text-slate-600 text-[10px] py-10 uppercase">Ожидание...</div>'; return; }
+            container.innerHTML = clients.map(c => `
+                <div class="bg-slate-800/50 p-2 rounded border border-slate-700 text-[10px] font-mono text-sky-300 flex items-center gap-2 mb-2">
+                    <i class="fas ${c.includes('Backend') ? 'fa-server text-slate-500' : 'fa-fingerprint text-emerald-500'}"></i>${c}
+                </div>
+            `).join('');
+        }
+
+        function switchTab(p) {
+            document.getElementById('panel-sys').classList.toggle('hidden', p !== 'sys');
+            document.getElementById('panel-clients').classList.toggle('hidden', p !== 'clients');
+            document.getElementById('tab-sys').classList.toggle('active', p === 'sys');
+            document.getElementById('tab-clients').classList.toggle('active', p === 'clients');
+        }
+
+        function fillInfo(cfg) {
+            document.getElementById('info-host').innerText = cfg.mqtt.host;
+            document.getElementById('info-port').innerText = cfg.mqtt.port;
+            document.getElementById('info-user').innerText = cfg.mqtt.user;
+            updateSimBtn(cfg.sim_active);
+        }
+
+        function toggleSim() { ws.send(JSON.stringify({ type: 'toggle_sim' })); }
+        function updateSimBtn(active) {
+            const btn = document.getElementById('btn-sim'); btn.innerText = active ? 'SIMULATOR: ON' : 'SIMULATOR: OFF';
+            btn.className = active ? 'text-[10px] font-bold px-3 py-1 rounded bg-emerald-600 text-white transition' : 'text-[10px] font-bold px-3 py-1 rounded bg-slate-800 text-slate-500 transition';
+        }
+        function doPublish() { ws.send(JSON.stringify({ type: 'publish', topic: document.getElementById('pub-topic').value, payload: document.getElementById('pub-payload').value })); }
+        function clearForm() { document.getElementById('pub-topic').value = ''; document.getElementById('pub-payload').value = ''; document.getElementById('predictions').innerHTML = ''; }
+        function renderAll() { renderTree(topics, 'tree-dev'); renderTree(sys, 'tree-sys'); updateUI(); }
+        function copyPayload() { navigator.clipboard.writeText(document.getElementById('payload-display').innerText); }
+        connect();
+    </script>
+</body>
+</html>
